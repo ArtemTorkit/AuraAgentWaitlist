@@ -1,0 +1,32 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+functions/.env*
+!functions/.env.example
+functions/.secret.local
+*.local
+server/*service-account*.json
+server/credentials/
+
+# Firebase and Google credentials
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*firebase*key*.json
+*.pem
+*.key
+*.p12
+credentials/
+
+# Build tools, logs and local files
+.vite/
+coverage/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

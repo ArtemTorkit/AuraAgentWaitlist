@@ -1,0 +1,17 @@
+{
+  "threadPreferences": {
+    "disposition": "friendly",
+    "behavior": "",
+    "commonPhrases": "",
+    "showTextInput": false
+  },
+  "selectedVoiceId": "",
+  "virtualMic": {
+    "enabled": false,
+    "microphoneId": "",
+    "outputId": "",
+    "microphoneVolume": 1,
+    "auraVolume": 1,
+    "monitorAura": true
+  }
+}

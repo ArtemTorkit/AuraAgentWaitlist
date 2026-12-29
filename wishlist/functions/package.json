@@ -1,0 +1,13 @@
+{
+  "name": "aura-wishlist-functions",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "scripts": { "test": "node --test validation.test.js" },
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "nodemailer": "^7.0.0"
+  }
+}
