@@ -24,6 +24,26 @@ Keep the service-account JSON and SMTP password private. Never put them in a `VI
 
 ## Deploy
 
+### Netlify
+
+The repository root contains `netlify.toml`. Connect the repository to Netlify and let it use that file. It sets the base directory to `wishlist`, builds the Vite website into `dist`, and deploys the signup/contact endpoints as Netlify Functions. The Electron app is not built. If the site has a manually configured base or package directory, clear conflicting settings or set the base to `wishlist`.
+
+In Netlify **Project configuration → Environment variables**, add the following values. Set server secrets for the Functions runtime, and `VITE_SITE_URL` for the build. Redeploy after changing them.
+
+| Variable | Value |
+| --- | --- |
+| `FIREBASE_PROJECT_ID` | `auraagentwaitlist` |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Full service-account JSON contents, stored as a secret |
+| `SMTP_URL` | Gmail SMTP URL with a fresh app password, stored as a secret |
+| `MAIL_FROM` | `Aura Agent <your-email@gmail.com>` |
+| `CONTACT_TO` | Your receiving email address |
+| `WEBSITE_ORIGIN` | Public site origin, such as `https://your-site.netlify.app` |
+| `VITE_SITE_URL` | The same HTTPS origin, for SEO |
+
+Do not set `GOOGLE_APPLICATION_CREDENTIALS` to a Windows file path on Netlify. Do not prefix secrets with `VITE_` or commit them. The service account needs Firestore access. The API sends new signup confirmations to subscribers and contact messages to `CONTACT_TO`. A scheduled function retries queued confirmations every five minutes on production deploys. Function memory limits are per instance, so add durable rate limiting or bot protection before a public launch.
+
+### Standalone Node host
+
 Build the website with `npm run build`, then run `npm run server` on a Node.js host. The server serves `dist/` and the API from the same origin. Set the server environment variables and service-account credentials securely in your host's secret settings. Configure HTTPS at your host or reverse proxy. Use the host's assigned `PORT` if provided.
 
 For a separately hosted website, set `VITE_API_BASE_URL=https://YOUR_API_HOST/api` in the frontend build environment and `WEBSITE_ORIGIN=https://YOUR_WEBSITE_HOST` on the server. Rebuild the website after changing its environment. Firebase Hosting can serve the static website, and the Node API needs its own host.

@@ -3,7 +3,7 @@ import { applicationDefault, cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 import nodemailer from 'nodemailer';
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { normalizeEmail, signupId } from './validation.js';
 import { signupConfirmationContent } from './signupEmail.js';
@@ -148,7 +148,7 @@ async function processConfirmations() {
   } finally { processingConfirmations = false; }
 }
 
-app.post('/api/signup', rateLimit('signup', 20), async (req, res) => {
+async function submitSignup(req, res, waitForConfirmation = false) {
   const email = normalizeEmail(req.body?.email);
   if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
   const ref = db.collection('signups').doc(signupId(email));
@@ -158,7 +158,8 @@ app.post('/api/signup', rateLimit('signup', 20), async (req, res) => {
       email, createdAt: now, confirmationStatus: 'pending',
       confirmationAttempts: 0, confirmationNextAttempt: now,
     });
-    void sendSignupConfirmation(ref);
+    if (waitForConfirmation) await sendSignupConfirmation(ref);
+    else void sendSignupConfirmation(ref);
   } catch (error) {
     if (error.code !== 6 && error.code !== 'already-exists') {
       console.error('Firestore signup failed:', error.code || 'unknown');
@@ -170,9 +171,10 @@ app.post('/api/signup', rateLimit('signup', 20), async (req, res) => {
   }
   // Identical response for existing and new addresses.
   return res.json({ ok: true });
-});
+}
+app.post('/api/signup', rateLimit('signup', 20), (req, res) => submitSignup(req, res));
 
-app.post('/api/contact', rateLimit('contact', 5), async (req, res) => {
+async function submitContact(req, res) {
   const email = normalizeEmail(req.body?.email);
   const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (!email || !message || message.length > 5000) return res.status(400).json({ error: 'Enter a valid email and a message up to 5,000 characters.' });
@@ -189,7 +191,8 @@ app.post('/api/contact', rateLimit('contact', 5), async (req, res) => {
     console.error('SMTP delivery failed:', error.code || 'unknown');
     return res.status(503).json({ error: 'Email delivery is unavailable. Please try again later.' });
   }
-});
+}
+app.post('/api/contact', rateLimit('contact', 5), submitContact);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
 app.use((error, _req, res, next) => {
@@ -198,10 +201,14 @@ app.use((error, _req, res, next) => {
   return res.status(status).json({ error: 'Invalid request.' });
 });
 
-const dist = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
-if (existsSync(dist)) app.use(express.static(dist));
-const port = Number(process.env.PORT || 3001);
-const server = app.listen(port, () => console.log(`Aura website API listening on port ${server.address().port}`));
-const notificationTimer = setInterval(() => { void processConfirmations(); }, 60_000);
-notificationTimer.unref();
-if (emailConfigured()) void processConfirmations();
+export { app, processConfirmations, submitSignup, submitContact };
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const dist = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
+  if (existsSync(dist)) app.use(express.static(dist));
+  const port = Number(process.env.PORT || 3001);
+  const server = app.listen(port, () => console.log(`Aura website API listening on port ${server.address().port}`));
+  const notificationTimer = setInterval(() => { void processConfirmations(); }, 60_000);
+  notificationTimer.unref();
+  if (emailConfigured()) void processConfirmations();
+}

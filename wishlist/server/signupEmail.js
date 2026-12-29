@@ -1,4 +1,11 @@
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+function assetPath(name) {
+  const deployed = resolve(process.cwd(), 'server', 'assets', name);
+  return existsSync(deployed) ? deployed : fileURLToPath(new URL(`./assets/${name}`, import.meta.url));
+}
 
 const paragraphs = [
   'Hey there,',
@@ -37,8 +44,8 @@ export function signupConfirmationContent() {
   </td></tr></table>
 </body></html>`,
     attachments: [
-      { filename: 'aura-logo.png', path: fileURLToPath(new URL('./assets/aura-logo.png', import.meta.url)), cid: 'aura-logo@auraagent', contentType: 'image/png' },
-      { filename: 'maomao-waiting.gif', path: fileURLToPath(new URL('./assets/maomao-waiting.gif', import.meta.url)), cid: 'maomao-waiting@auraagent', contentType: 'image/gif' },
+      { filename: 'aura-logo.png', path: assetPath('aura-logo.png'), cid: 'aura-logo@auraagent', contentType: 'image/png' },
+      { filename: 'maomao-waiting.gif', path: assetPath('maomao-waiting.gif'), cid: 'maomao-waiting@auraagent', contentType: 'image/gif' },
     ],
   };
 }
