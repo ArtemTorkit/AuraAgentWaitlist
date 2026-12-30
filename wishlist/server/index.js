@@ -135,7 +135,8 @@ async function sendSignupConfirmation(ref) {
         ...signupConfirmationContent(),
       });
     } catch (error) {
-      console.error('Signup confirmation SMTP failed:', error.code || 'unknown');
+      console.error('Signup confirmation SMTP failed:', error.code || 'unknown',
+        'SMTP response code:', error.responseCode || 'none');
       await ref.update(signup.attempts >= 10
         ? { confirmationStatus: 'failed', confirmationNextAttempt: FieldValue.delete() }
         : { confirmationStatus: 'pending', confirmationNextAttempt: Timestamp.fromMillis(Date.now() + 5 * 60 * 1000) });
@@ -145,6 +146,7 @@ async function sendSignupConfirmation(ref) {
       confirmationStatus: 'sent', confirmationSentAt: Timestamp.now(),
       confirmationNextAttempt: FieldValue.delete(),
     });
+    console.log('Signup confirmation sent.');
   } catch (error) {
     console.error('Signup confirmation processing failed:', error.code || 'unknown');
   }
@@ -152,11 +154,16 @@ async function sendSignupConfirmation(ref) {
 
 let processingConfirmations = false;
 async function processConfirmations() {
-  if (!emailConfigured() || processingConfirmations) return;
+  if (!emailConfigured()) {
+    console.warn('Signup confirmations paused: set SMTP_URL and MAIL_FROM in the server environment.');
+    return;
+  }
+  if (processingConfirmations) return;
   processingConfirmations = true;
   try {
     const pending = await getDb().collection('signups')
       .where('confirmationNextAttempt', '<=', Timestamp.now()).limit(25).get();
+    console.log(`Signup confirmation queue: ${pending.size} due.`);
     for (const doc of pending.docs) await sendSignupConfirmation(doc.ref);
   } catch (error) {
     console.error('Signup confirmation queue check failed:', error.code === 'AURA_CONFIG' ? error.message : error.code || 'unknown');
