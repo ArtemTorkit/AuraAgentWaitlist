@@ -181,6 +181,12 @@ async function submitSignup(req, res, queueOnly = false) {
       console.error('Firestore signup failed:', error.code === 'AURA_CONFIG' ? error.message : error.code || 'unknown');
       if (error.code === 7) {
         console.error('Check that the Cloud Firestore API is enabled and the service account has Firestore write permissions.');
+      } else if (error.code === 5) {
+        console.error('Check that the Firestore database exists in FIREBASE_PROJECT_ID.');
+      } else if (error.code === 16 || error.code === 'unauthenticated') {
+        console.error('Check that the Firebase service-account key is active and belongs to the intended project.');
+      } else if (error.code === 14 || error.code === 4) {
+        console.error('Firestore was unavailable or timed out. Check the function logs and service availability.');
       }
       return res.status(503).json({ error: 'Could not save your signup. Please try again later.' });
     }
