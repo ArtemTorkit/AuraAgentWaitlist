@@ -8,17 +8,32 @@ import { resolve } from 'node:path';
 import { normalizeEmail, signupId } from './validation.js';
 import { signupConfirmationContent } from './signupEmail.js';
 
-const projectId = process.env.FIREBASE_PROJECT_ID;
-if (!projectId) throw new Error('Set FIREBASE_PROJECT_ID on the server.');
-if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON && process.env.GOOGLE_APPLICATION_CREDENTIALS &&
-    !existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-  throw new Error('GOOGLE_APPLICATION_CREDENTIALS points to a file that does not exist. Set it to the downloaded Firebase service-account JSON file.');
+let db;
+function configError(message) {
+  return Object.assign(new Error(message), { code: 'AURA_CONFIG' });
 }
-const credential = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
-  ? cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON))
-  : applicationDefault();
-initializeApp({ credential, projectId });
-const db = getFirestore();
+function getDb(requireServiceAccount = false) {
+  if (db) return db;
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) throw configError('Set FIREBASE_PROJECT_ID on the server.');
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_JSON && process.env.GOOGLE_APPLICATION_CREDENTIALS &&
+      !existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+    throw configError('GOOGLE_APPLICATION_CREDENTIALS points to a missing file.');
+  }
+  let credential;
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    try { credential = cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)); }
+    catch { throw configError('FIREBASE_SERVICE_ACCOUNT_JSON must contain a valid service-account JSON key.'); }
+  } else {
+    if (requireServiceAccount || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY === 'true') {
+      throw configError('Set FIREBASE_SERVICE_ACCOUNT_JSON for Netlify Functions.');
+    }
+    credential = applicationDefault();
+  }
+  initializeApp({ credential, projectId });
+  db = getFirestore();
+  return db;
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -100,7 +115,7 @@ function getMailTransport() {
 async function sendSignupConfirmation(ref) {
   if (!emailConfigured()) return;
   try {
-    const signup = await db.runTransaction(async (transaction) => {
+    const signup = await getDb().runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
       const data = snapshot.data();
       const now = Date.now();
@@ -140,29 +155,30 @@ async function processConfirmations() {
   if (!emailConfigured() || processingConfirmations) return;
   processingConfirmations = true;
   try {
-    const pending = await db.collection('signups')
+    const pending = await getDb().collection('signups')
       .where('confirmationNextAttempt', '<=', Timestamp.now()).limit(25).get();
     for (const doc of pending.docs) await sendSignupConfirmation(doc.ref);
   } catch (error) {
-    console.error('Signup confirmation queue check failed:', error.code || 'unknown');
+    console.error('Signup confirmation queue check failed:', error.code === 'AURA_CONFIG' ? error.message : error.code || 'unknown');
   } finally { processingConfirmations = false; }
 }
 
-async function submitSignup(req, res, waitForConfirmation = false) {
+async function submitSignup(req, res, queueOnly = false) {
   const email = normalizeEmail(req.body?.email);
   if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
-  const ref = db.collection('signups').doc(signupId(email));
   try {
+    const ref = getDb(queueOnly).collection('signups').doc(signupId(email));
     const now = Timestamp.now();
     await ref.create({
       email, createdAt: now, confirmationStatus: 'pending',
       confirmationAttempts: 0, confirmationNextAttempt: now,
     });
-    if (waitForConfirmation) await sendSignupConfirmation(ref);
-    else void sendSignupConfirmation(ref);
+    // Serverless invocations can stop after the response. The scheduled worker
+    // sends queued confirmations independently of the signup request.
+    if (!queueOnly) void sendSignupConfirmation(ref);
   } catch (error) {
     if (error.code !== 6 && error.code !== 'already-exists') {
-      console.error('Firestore signup failed:', error.code || 'unknown');
+      console.error('Firestore signup failed:', error.code === 'AURA_CONFIG' ? error.message : error.code || 'unknown');
       if (error.code === 7) {
         console.error('Check that the Cloud Firestore API is enabled and the service account has Firestore write permissions.');
       }
